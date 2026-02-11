@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body {
+      font-family: -apple-system, system-ui, sans-serif;
+      padding: 16px;
+      min-width: 300px;
+      background: #0d1117;
+      color: #f0f6fc;
+    }
+    h3 { font-size: 14px; margin: 0 0 12px; }
+    label { font-size: 12px; color: #9198a1; display: block; margin-bottom: 4px; }
+    input {
+      width: 100%;
+      padding: 6px 10px;
+      border: 1px solid #3d444d;
+      border-radius: 6px;
+      background: #151b23;
+      color: #f0f6fc;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+    button {
+      padding: 6px 14px;
+      border: 1px solid #3d444d;
+      border-radius: 6px;
+      background: #238636;
+      color: #fff;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover { background: #29903b; }
+    .saved { color: #56d364; font-size: 12px; margin-left: 8px; }
+  </style>
+</head>
+<body>
+  <h3>OpenCode Issue Triage</h3>
+  <label for="api-url">API Server URL</label>
+  <input type="url" id="api-url" placeholder="http://localhost:3000" />
+  <button id="save">Save</button>
+  <span class="saved" id="status" style="display:none">Saved</span>
+  <script>
+    const urlInput = document.getElementById("api-url");
+    const saveBtn = document.getElementById("save");
+    const status = document.getElementById("status");
+
+    chrome.storage.sync.get("apiBase", (data) => {
+      urlInput.value = data.apiBase || "http://localhost:3000";
+    });
+
+    saveBtn.addEventListener("click", () => {
+      chrome.storage.sync.set({ apiBase: urlInput.value.replace(/\/$/, "") }, () => {
+        status.style.display = "inline";
+        setTimeout(() => { status.style.display = "none"; }, 1500);
+      });
+    });
+  </script>
+</body>
+</html>

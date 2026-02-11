@@ -1,7 +1,18 @@
 services:
   api:
     build: .
+    container_name: issue-management
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     env_file: .env
     restart: unless-stopped
+
+  discord-bot:
+    build:
+      context: .
+      dockerfile: discord-bot/Dockerfile
+    container_name: discord-bot
+    env_file: discord-bot/.env
+    restart: unless-stopped
+    depends_on:
+      - api

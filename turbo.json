@@ -1,0 +1,25 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "//#dev:api": {
+      "cache": false,
+      "persistent": true
+    },
+    "//#dev:tunnel": {
+      "cache": false,
+      "persistent": true
+    },
+    "build": {
+      "outputs": ["dist/**"]
+    },
+    "//#build:api": {
+      "outputs": ["dist/**"]
+    },
+    "lint": {}
+  }
+}

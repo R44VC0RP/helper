@@ -4,30 +4,37 @@ interface NavBarProps {
 }
 
 const pages = [
-  { id: 'dashboard', label: 'Dashboard' },
-  { id: 'issues', label: 'Issues' },
-  { id: 'users', label: 'Users' },
-  { id: 'approvals', label: 'Approvals' },
-  { id: 'config', label: 'Config' },
+  { id: "dashboard", label: "Dashboard" },
+  { id: "issues", label: "Issues" },
+  { id: "users", label: "Users" },
+  { id: "approvals", label: "Approvals" },
+  { id: "config", label: "Config" },
+  { id: "docs", label: "Docs" },
 ];
 
 export default function NavBar({ currentPage, onNavigate }: NavBarProps) {
   return (
-    <nav className="navbar">
-      <span className="navbar-brand" onClick={() => onNavigate('dashboard')} style={{ cursor: 'pointer' }}>
-        Issue Management
-      </span>
-      <div className="navbar-links">
+    <div className="pill-nav-bar">
+      <div className="pill-nav-header">
+        <img
+          src="/favicon.png"
+          alt="Issue Management"
+          className="pill-nav-logo"
+        />
+        <span className="pill-nav-title">Issue Management</span>
+        <span className="pill-nav-version">v0.1.0</span>
+      </div>
+      <div className="pill-nav-tabs">
         {pages.map((p) => (
           <button
             key={p.id}
-            className={`navbar-link${currentPage === p.id ? ' active' : ''}`}
+            className={`pill-tab${currentPage === p.id ? " active" : ""}`}
             onClick={() => onNavigate(p.id)}
           >
             {p.label}
           </button>
         ))}
       </div>
-    </nav>
+    </div>
   );
 }

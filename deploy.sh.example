@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ── Config ────────────────────────────────────────────────────────
+# Set these or export them in your shell
+REMOTE="${DEPLOY_USER:-user}@${DEPLOY_HOST:?Set DEPLOY_HOST}"
+REMOTE_DIR="${DEPLOY_DIR:-~/issue-management}"
+
+# ── Sync files ────────────────────────────────────────────────────
+echo "==> Syncing project to ${REMOTE}:${REMOTE_DIR}..."
+rsync -az --delete \
+  --exclude='node_modules' \
+  --exclude='.git' \
+  --exclude='web/node_modules' \
+  --exclude='web/dist' \
+  --exclude='discord-bot/node_modules' \
+  --exclude='discord-bot/dist' \
+  --exclude='.turbo' \
+  --exclude='.opencode' \
+  ./ "${REMOTE}:${REMOTE_DIR}/"
+
+# ── Build & deploy ────────────────────────────────────────────────
+echo "==> Building and restarting containers..."
+ssh "${REMOTE}" "cd ${REMOTE_DIR} && docker compose up -d --build --force-recreate"
+
+# ── Verify ────────────────────────────────────────────────────────
+echo "==> Waiting for containers to start..."
+sleep 5
+
+STATUS=$(ssh "${REMOTE}" "curl -sf http://127.0.0.1:3000/api/health" 2>/dev/null || echo '{"status":"unreachable"}')
+echo "==> API health: ${STATUS}"
+
+echo "==> Container status:"
+ssh "${REMOTE}" "docker ps --filter 'name=issue-management' --filter 'name=discord-bot' --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'"
+
+echo "==> Deploy complete."

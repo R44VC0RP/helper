@@ -4,12 +4,16 @@ import { users, karmaEvents } from "../db/schema";
 import type { TriageResult } from "../types/triage";
 
 /**
- * Applies karma based on triage classification.
+ * Applies a small karma adjustment based on triage outcome.
+ *
+ * The contributor score (from contributor-score.ts) is the primary
+ * rating system. Karma adjustments are lightweight triage-event signals
+ * that accumulate over time. They are NOT punitive for issue quality.
  */
 export async function applyKarma(
   userId: number,
   issueId: number,
-  triage: TriageResult
+  triage: TriageResult,
 ): Promise<void> {
   const { delta, reason } = computeKarmaDelta(triage);
 
@@ -17,22 +21,24 @@ export async function applyKarma(
 
   const db = getDb();
 
-  // Insert karma event
+  // Check if we already applied karma for this issue (idempotent)
+  const existing = await db
+    .select()
+    .from(karmaEvents)
+    .where(eq(karmaEvents.issueId, issueId))
+    .limit(1);
+
+  if (existing.length > 0) {
+    console.log(`[karma] Skipping duplicate karma for issue ${issueId}`);
+    return;
+  }
+
   await db.insert(karmaEvents).values({
     userId,
     issueId,
     delta,
     reason,
   });
-
-  // Update user's total karma
-  await db
-    .update(users)
-    .set({
-      karmaScore: sql`${users.karmaScore} + ${delta}`,
-      updatedAt: new Date(),
-    })
-    .where(eq(users.id, userId));
 
   console.log(`[karma] User ${userId}: ${delta > 0 ? "+" : ""}${delta} (${reason})`);
 }
@@ -43,7 +49,7 @@ export async function applyKarma(
 export async function adjustKarma(
   userId: number,
   delta: number,
-  reason: string
+  reason: string,
 ): Promise<void> {
   const db = getDb();
 
@@ -52,44 +58,30 @@ export async function adjustKarma(
     delta,
     reason,
   });
-
-  await db
-    .update(users)
-    .set({
-      karmaScore: sql`${users.karmaScore} + ${delta}`,
-      updatedAt: new Date(),
-    })
-    .where(eq(users.id, userId));
 }
 
+/**
+ * Karma deltas are now contribution-neutral.
+ * We only record events for tracking purposes — the actual
+ * user score comes from the contributor-score service.
+ *
+ * Positive deltas: confirmed high-quality bug reports
+ * Neutral (0): features, questions, config issues — all fine
+ * Negative deltas: only for clear duplicates (signal, not punishment)
+ */
 function computeKarmaDelta(triage: TriageResult): { delta: number; reason: string } {
-  const { type, severity, is_user_specific } = triage.classification;
-  const hasDuplicates = triage.duplicates.some((d) => d.similarity === "high");
+  const hasDuplicates = triage.related_issues.some((i) => i.relationship === "duplicate");
 
-  // Duplicate
-  if (type === "duplicate" || hasDuplicates) {
-    return { delta: -1, reason: "Duplicate of existing issue" };
+  // Confirmed bug with high confidence — good signal
+  if (triage.type === "bug" && triage.confidence >= 0.7) {
+    return { delta: 1, reason: "Confirmed bug report" };
   }
 
-  // Config error filed as bug
-  if (type === "config-error" || is_user_specific) {
-    return { delta: -1, reason: "User-specific/config issue" };
+  // Clear duplicate
+  if (triage.type === "duplicate" || hasDuplicates) {
+    return { delta: -1, reason: "Duplicate issue" };
   }
 
-  // Real bug
-  if (type === "bug") {
-    // High confidence, good report
-    if (triage.confidence >= 0.7) {
-      return { delta: 2, reason: "Confirmed bug report" };
-    }
-    return { delta: 1, reason: "Possible bug report" };
-  }
-
-  // Low-effort check (short body, no details)
-  if (type === "question" && triage.confidence < 0.3) {
-    return { delta: -2, reason: "Low-effort issue" };
-  }
-
-  // Feature requests and questions are neutral
+  // Everything else is neutral
   return { delta: 0, reason: "Neutral" };
 }

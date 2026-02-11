@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, count, sql, and } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { issues, users } from "../db/schema";
 
@@ -9,19 +9,34 @@ const issuesApi = new Hono();
 issuesApi.get("/", async (c) => {
   const db = getDb();
   const status = c.req.query("status");
+  const search = c.req.query("search");
   const limit = Math.min(parseInt(c.req.query("limit") || "50"), 100);
   const offset = parseInt(c.req.query("offset") || "0");
 
-  const rows = await db
-    .select()
-    .from(issues)
-    .orderBy(desc(issues.createdAt))
-    .limit(limit)
-    .offset(offset);
+  const conditions = [];
+  if (status) {
+    conditions.push(eq(issues.triageStatus, status));
+  }
+  if (search) {
+    conditions.push(sql`(${issues.title} ILIKE ${"%" + search + "%"} OR ${issues.body} ILIKE ${"%" + search + "%"})`);
+  }
 
-  const filtered = status ? rows.filter((i) => i.triageStatus === status) : rows;
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  return c.json({ issues: filtered, count: filtered.length });
+  const [rows, totalRows] = await Promise.all([
+    db
+      .select()
+      .from(issues)
+      .where(whereClause)
+      .orderBy(desc(issues.createdAt))
+      .limit(limit)
+      .offset(offset),
+    db.select({ total: count() }).from(issues).where(whereClause),
+  ]);
+
+  const total = totalRows[0]?.total ?? 0;
+
+  return c.json({ issues: rows, count: total });
 });
 
 // Get issue by GitHub number

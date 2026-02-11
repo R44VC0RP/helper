@@ -8,6 +8,7 @@ import type {
   UserEnvironment,
   IssueQualitySignals,
 } from "../types/user";
+import { computeContributorScore } from "./contributor-score";
 
 /**
  * Background-indexes a GitHub user's profile, repo activity, environment,
@@ -284,18 +285,14 @@ export async function indexUserBackground(login: string): Promise<void> {
           : null,
     };
 
-    // Compute trust level with full context
+    // Compute contributor score (contribution-based rating)
+    const contributorScore = await computeContributorScore(login);
+
     const userRow = await db
       .select()
       .from(users)
       .where(eq(users.githubLogin, login))
       .limit(1);
-
-    const currentKarma = userRow.length > 0 ? userRow[0].karmaScore : 0;
-    const trustLevel = computeTrustLevel(repoStats, currentKarma, profileData);
-
-    // Auto-flag suspicious patterns
-    const autoFlags = computeAutoFlags(repoStats, qualitySignals, profileData);
 
     await db
       .update(users)
@@ -304,8 +301,9 @@ export async function indexUserBackground(login: string): Promise<void> {
         repoStats: repoStats as unknown as Record<string, unknown>,
         environment: environment as unknown as Record<string, unknown>,
         qualitySignals: qualitySignals as unknown as Record<string, unknown>,
-        trustLevel,
-        flags: autoFlags,
+        karmaScore: contributorScore.total_score,
+        trustLevel: contributorScore.trust_level,
+        flags: contributorScore.flags,
         lastIndexedAt: new Date(),
         updatedAt: new Date(),
       })
@@ -314,25 +312,12 @@ export async function indexUserBackground(login: string): Promise<void> {
     // Add detailed system note
     if (userRow.length > 0) {
       const noteLines = [
-        `Profile indexed: ${repoStats.total_issues} issues, ${repoStats.total_prs} PRs (${repoStats.merged_prs} merged, merge rate ${(repoStats.pr_merge_rate * 100).toFixed(0)}%).`,
-        `PR sizes: ${repoStats.prs_under_100_loc} small (<100 LOC), ${repoStats.prs_100_to_500_loc} medium, ${repoStats.prs_over_500_loc} large (>500 LOC).`,
-        `Issue quality: avg ${repoStats.avg_issue_length} chars, ${repoStats.avg_issue_code_blocks} code blocks/issue, ${repoStats.issues_with_reproduction_steps}/${repoStats.total_issues} with repro steps.`,
-        `30d velocity: ${repoStats.issue_velocity_30d} issues.`,
-        repoStats.avg_response_time_hours !== null
-          ? `Avg response time: ${repoStats.avg_response_time_hours}h.`
-          : null,
-        environment.operating_systems.length > 0
-          ? `OS: ${environment.operating_systems.join(", ")}.`
-          : null,
-        environment.editors.length > 0
-          ? `Editors: ${environment.editors.join(", ")}.`
-          : null,
-        environment.plugins_mentioned.length > 0
-          ? `Plugins: ${environment.plugins_mentioned.join(", ")}.`
-          : null,
+        `Contributor score: ${contributorScore.total_score} (grade ${contributorScore.grade}).`,
+        `In-repo: ${contributorScore.repo_contributions.merged_prs} merged PRs, ${contributorScore.repo_contributions.open_prs} open, merge rate ${(contributorScore.repo_contributions.merge_rate * 100).toFixed(0)}%.`,
+        `Global: ${contributorScore.global_profile.total_merged_all_repos} merged PRs, ${contributorScore.global_profile.commits_last_year} commits (last year), ${contributorScore.global_profile.followers} followers.`,
+        `Trust: ${contributorScore.trust_level}.`,
+        contributorScore.flags.length > 0 ? `Flags: ${contributorScore.flags.join(", ")}.` : null,
         `AI likelihood: ${(qualitySignals.ai_likelihood_score * 100).toFixed(0)}%.`,
-        `Trust: ${trustLevel}.`,
-        autoFlags.length > 0 ? `Auto-flags: ${autoFlags.join(", ")}.` : null,
       ];
 
       await db.insert(userNotes).values({
@@ -344,7 +329,7 @@ export async function indexUserBackground(login: string): Promise<void> {
     }
 
     console.log(
-      `[user-indexer] Indexed ${login}: ${repoStats.total_issues} issues, ${repoStats.total_prs} PRs, trust=${trustLevel}, ai_score=${qualitySignals.ai_likelihood_score}`
+      `[user-indexer] Indexed ${login}: score=${contributorScore.total_score}, grade=${contributorScore.grade}, trust=${contributorScore.trust_level}`
     );
   } catch (err) {
     console.error(`[user-indexer] Failed to index ${login}:`, err);

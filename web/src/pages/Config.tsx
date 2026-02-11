@@ -1,39 +1,35 @@
 import { useState, useEffect } from 'react';
-import { fetchConfig, updateConfig, type ConfigEntry } from '../api';
+import { useConfig, useUpdateConfig } from '../hooks/useConfig';
+import type { ConfigEntry } from '../api';
 
 interface ConfigRowState {
   value: unknown;
   dirty: boolean;
-  saving: boolean;
 }
 
 export default function Config() {
-  const [entries, setEntries] = useState<ConfigEntry[]>([]);
+  const { data, isLoading, error } = useConfig();
+  const updateConfig = useUpdateConfig();
+  const entries = data?.config ?? [];
+
   const [rowStates, setRowStates] = useState<Record<string, ConfigRowState>>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
+  // Sync row states when entries load/change
   useEffect(() => {
-    loadConfig();
-  }, []);
-
-  async function loadConfig() {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchConfig();
-      setEntries(data.config);
-      const states: Record<string, ConfigRowState> = {};
-      for (const entry of data.config) {
-        states[entry.key] = { value: entry.value, dirty: false, saving: false };
+    if (entries.length === 0) return;
+    setRowStates((prev) => {
+      const next: Record<string, ConfigRowState> = {};
+      for (const entry of entries) {
+        // Keep dirty local edits, reset clean rows to server value
+        if (prev[entry.key]?.dirty) {
+          next[entry.key] = prev[entry.key];
+        } else {
+          next[entry.key] = { value: entry.value, dirty: false };
+        }
       }
-      setRowStates(states);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load config');
-    } finally {
-      setLoading(false);
-    }
-  }
+      return next;
+    });
+  }, [entries]);
 
   function handleChange(key: string, newValue: unknown) {
     setRowStates((prev) => ({
@@ -42,28 +38,21 @@ export default function Config() {
     }));
   }
 
-  async function handleSave(key: string) {
+  function handleSave(key: string) {
     const state = rowStates[key];
     if (!state || !state.dirty) return;
 
-    setRowStates((prev) => ({
-      ...prev,
-      [key]: { ...prev[key], saving: true },
-    }));
-
-    try {
-      await updateConfig(key, state.value);
-      setRowStates((prev) => ({
-        ...prev,
-        [key]: { ...prev[key], dirty: false, saving: false },
-      }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save config');
-      setRowStates((prev) => ({
-        ...prev,
-        [key]: { ...prev[key], saving: false },
-      }));
-    }
+    updateConfig.mutate(
+      { key, value: state.value },
+      {
+        onSuccess: () => {
+          setRowStates((prev) => ({
+            ...prev,
+            [key]: { ...prev[key], dirty: false },
+          }));
+        },
+      },
+    );
   }
 
   function renderValueEditor(entry: ConfigEntry) {
@@ -128,9 +117,10 @@ export default function Config() {
         <p>Runtime configuration values</p>
       </div>
 
-      {error && <div className="error-msg">{error}</div>}
+      {error && <div className="error-msg">{error.message}</div>}
+      {updateConfig.error && <div className="error-msg">{updateConfig.error.message}</div>}
 
-      {loading ? (
+      {isLoading ? (
         <div className="loading">Loading config...</div>
       ) : entries.length === 0 ? (
         <div className="empty-state">No config entries found</div>
@@ -146,10 +136,10 @@ export default function Config() {
                 </div>
                 <button
                   className={state?.dirty ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
-                  disabled={!state?.dirty || state?.saving}
+                  disabled={!state?.dirty || updateConfig.isPending}
                   onClick={() => handleSave(entry.key)}
                 >
-                  {state?.saving ? 'Saving...' : 'Save'}
+                  {updateConfig.isPending ? 'Saving...' : 'Save'}
                 </button>
               </div>
             );

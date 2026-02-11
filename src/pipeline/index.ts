@@ -3,6 +3,8 @@ import { resolveUser } from "./resolve-user";
 import { runTriage } from "./run-triage";
 import { processResult } from "./process-result";
 import { getConfigValue } from "../services/config-store";
+import { extractAndUpdateEnvironment } from "../services/issue-environment";
+import { checkPostReleaseWindow } from "../services/release-monitor";
 
 export async function processWebhook(event: WebhookEvent): Promise<void> {
   const startTime = Date.now();
@@ -12,8 +14,19 @@ export async function processWebhook(event: WebhookEvent): Promise<void> {
   const user = await resolveUser(event.sender, event.issue.author_association);
   console.log(`[pipeline] User resolved: ${user.githubLogin} (karma: ${user.karmaScore}, trust: ${user.trustLevel})`);
 
+  // Extract environment info from issue body (non-blocking)
+  extractAndUpdateEnvironment(user.githubLogin, event.issue.body).catch((err) => {
+    console.error(`[pipeline] Environment extraction failed: ${err}`);
+  });
+
   // Step 2: Run triage in sandbox (only for new issues, not comments for now)
   if (event.type === "issue") {
+    // Check if we're in a post-release monitoring window
+    const releaseContext = await checkPostReleaseWindow();
+    if (releaseContext) {
+      console.log(`[pipeline] Post-release mode: ${releaseContext.tag} (${releaseContext.hoursAgo}h ago)`);
+    }
+
     const triageResult = await runTriage({
       issue: {
         number: event.issue.number,
@@ -34,14 +47,16 @@ export async function processWebhook(event: WebhookEvent): Promise<void> {
         environment: user.environment as Record<string, unknown> | null,
         quality_signals: user.qualitySignals as Record<string, unknown> | null,
       },
+      releaseContext: releaseContext ?? undefined,
     });
-    console.log(`[pipeline] Triage complete: ${triageResult.classification.type} / ${triageResult.classification.severity} (confidence: ${triageResult.confidence})`);
+    console.log(`[pipeline] Triage complete: ${triageResult.type} / ${triageResult.severity} (confidence: ${triageResult.confidence})`);
 
     // Step 3: Process result (store, karma, queue actions)
     await processResult({
       githubIssue: event.issue,
       userId: user.id,
       triageResult,
+      releaseContext: releaseContext ?? undefined,
     });
   }
 

@@ -63,6 +63,8 @@ export async function seedDefaultConfig(): Promise<void> {
     sandbox_timeout_seconds: 300,
     repo_to_clone: "https://github.com/anomalyco/opencode.git",
     max_concurrent_sandboxes: 3,
+    post_release_window_hours: 4,
+    post_release_escalation_threshold: "medium",
   };
 
   for (const [key, value] of Object.entries(defaults)) {

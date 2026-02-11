@@ -2,6 +2,7 @@ import {
   pgTable,
   serial,
   integer,
+  bigint,
   text,
   jsonb,
   timestamp,
@@ -12,7 +13,7 @@ import {
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
-  githubId: integer("github_id").notNull().unique(),
+  githubId: bigint("github_id", { mode: "number" }).notNull().unique(),
   githubLogin: text("github_login").notNull(),
   githubType: text("github_type").notNull().default("User"),
   authorAssociation: text("author_association"),
@@ -48,7 +49,7 @@ export const userNotes = pgTable("user_notes", {
 
 export const issues = pgTable("issues", {
   id: serial("id").primaryKey(),
-  githubId: integer("github_id").notNull().unique(),
+  githubId: bigint("github_id", { mode: "number" }).notNull().unique(),
   githubNumber: integer("github_number").notNull(),
   title: text("title").notNull(),
   body: text("body"),
@@ -92,6 +93,21 @@ export const pendingActions = pgTable("pending_actions", {
   status: text("status").notNull().default("pending"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   actedAt: timestamp("acted_at", { withTimezone: true }),
+});
+
+// --- Discord Sessions (bot sandbox mapping) ---
+
+export const discordSessions = pgTable("discord_sessions", {
+  id: serial("id").primaryKey(),
+  threadId: text("thread_id").notNull().unique(),
+  channelId: text("channel_id").notNull(),
+  guildId: text("guild_id").notNull(),
+  sandboxId: text("sandbox_id").notNull(),
+  sessionId: text("session_id").notNull(),
+  previewUrl: text("preview_url").notNull(),
+  status: text("status").notNull().default("active"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastActivity: timestamp("last_activity", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // --- Config (runtime settings) ---

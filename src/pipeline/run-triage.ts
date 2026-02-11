@@ -1,5 +1,6 @@
 import { runInSandbox } from "../services/sandbox";
 import type { TriageResult } from "../types/triage";
+import type { ReleaseContext } from "../services/release-monitor";
 
 export interface TriageInput {
   issue: {
@@ -21,6 +22,7 @@ export interface TriageInput {
     environment: Record<string, unknown> | null;
     quality_signals: Record<string, unknown> | null;
   };
+  releaseContext?: ReleaseContext;
 }
 
 /**

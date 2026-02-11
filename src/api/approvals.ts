@@ -1,26 +1,45 @@
 import { Hono } from "hono";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, count } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { pendingActions, issues } from "../db/schema";
 import { postComment, addLabels } from "../services/github-commenter";
 
 const approvalsApi = new Hono();
 
-// List pending actions
+// List pending actions with issue context
 approvalsApi.get("/", async (c) => {
   const db = getDb();
   const status = c.req.query("status") || "pending";
   const limit = Math.min(parseInt(c.req.query("limit") || "50"), 100);
 
-  const rows = await db
-    .select()
-    .from(pendingActions)
-    .orderBy(desc(pendingActions.createdAt))
-    .limit(limit);
+  const [rows, totalRows] = await Promise.all([
+    db
+      .select({
+        id: pendingActions.id,
+        issueId: pendingActions.issueId,
+        actionType: pendingActions.actionType,
+        payload: pendingActions.payload,
+        status: pendingActions.status,
+        createdAt: pendingActions.createdAt,
+        actedAt: pendingActions.actedAt,
+        issueTitle: issues.title,
+        issueGithubNumber: issues.githubNumber,
+        issueState: issues.state,
+        triageResult: issues.triageResult,
+      })
+      .from(pendingActions)
+      .leftJoin(issues, eq(pendingActions.issueId, issues.id))
+      .orderBy(desc(pendingActions.createdAt))
+      .limit(limit),
+    status === "all"
+      ? db.select({ total: count() }).from(pendingActions)
+      : db.select({ total: count() }).from(pendingActions).where(eq(pendingActions.status, status)),
+  ]);
 
   const filtered = status === "all" ? rows : rows.filter((a) => a.status === status);
+  const total = totalRows[0]?.total ?? filtered.length;
 
-  return c.json({ actions: filtered, count: filtered.length });
+  return c.json({ actions: filtered, count: total });
 });
 
 // Approve an action

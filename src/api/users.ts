@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, count, and, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { users, userNotes, karmaEvents } from "../db/schema";
 import { adjustKarma } from "../services/karma";
@@ -10,19 +10,28 @@ const usersApi = new Hono();
 usersApi.get("/", async (c) => {
   const db = getDb();
   const trustLevel = c.req.query("trust_level");
+  const search = c.req.query("search");
   const limit = Math.min(parseInt(c.req.query("limit") || "50"), 100);
   const offset = parseInt(c.req.query("offset") || "0");
 
-  let query = db.select().from(users).orderBy(desc(users.updatedAt)).limit(limit).offset(offset);
+  const conditions = [];
+  if (trustLevel) {
+    conditions.push(eq(users.trustLevel, trustLevel));
+  }
+  if (search) {
+    conditions.push(sql`${users.githubLogin} ILIKE ${"%" + search + "%"}`);
+  }
 
-  const rows = await query;
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  // Filter by trust_level in JS if specified (drizzle dynamic where is verbose)
-  const filtered = trustLevel
-    ? rows.filter((u) => u.trustLevel === trustLevel)
-    : rows;
+  const [rows, totalRows] = await Promise.all([
+    db.select().from(users).where(whereClause).orderBy(desc(users.updatedAt)).limit(limit).offset(offset),
+    db.select({ total: count() }).from(users).where(whereClause),
+  ]);
 
-  return c.json({ users: filtered, count: filtered.length });
+  const total = totalRows[0]?.total ?? 0;
+
+  return c.json({ users: rows, count: total });
 });
 
 // Get user by GitHub login

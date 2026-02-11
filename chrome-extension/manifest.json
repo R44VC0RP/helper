@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "OpenCode Issue Triage",
+  "version": "0.1.0",
+  "description": "Shows contributor scores and draft triage comments on GitHub issues for anomalyco/opencode",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://github.com/anomalyco/opencode/*",
+    "http://localhost:3000/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/anomalyco/opencode/issues/*"],
+      "js": ["content.js"],
+      "css": ["styles.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/avatar.png"],
+      "matches": ["https://github.com/*"]
+    }
+  ]
+}

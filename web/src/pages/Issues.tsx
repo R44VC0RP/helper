@@ -1,30 +1,22 @@
 import { useState, useEffect } from 'react';
-import { fetchIssues, type Issue } from '../api';
+import { useQueryState, parseAsString } from 'nuqs';
+import { useIssues } from '../hooks/useIssues';
+import type { Issue } from '../api';
 import Badge from '../components/Badge';
 
 export default function Issues() {
-  const [issues, setIssues] = useState<Issue[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState('');
+  const [status, setStatus] = useQueryState('status', parseAsString.withDefault('').withOptions({ history: 'replace' }));
+  const [search, setSearch] = useQueryState('search', parseAsString.withDefault('').withOptions({ history: 'replace' }));
+  const [searchInput, setSearchInput] = useState(search);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   useEffect(() => {
-    loadIssues();
-  }, [statusFilter]);
+    const t = setTimeout(() => setSearch(searchInput || null), 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
 
-  async function loadIssues() {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchIssues(statusFilter || undefined);
-      setIssues(data.issues);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load issues');
-    } finally {
-      setLoading(false);
-    }
-  }
+  const { data, isLoading, error } = useIssues(status || undefined, search || undefined);
+  const issues = data?.issues ?? [];
 
   function getTriageField(issue: Issue, field: string): string {
     const result = issue.triageResult as Record<string, unknown> | null;
@@ -48,11 +40,11 @@ export default function Issues() {
         <p>All triaged issues</p>
       </div>
 
-      {error && <div className="error-msg">{error}</div>}
+      {error && <div className="error-msg">{error.message}</div>}
 
       <div className="filter-bar">
         <label className="text-secondary" style={{ fontSize: 13 }}>Status:</label>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+        <select value={status} onChange={(e) => setStatus(e.target.value || null)}>
           <option value="">All</option>
           <option value="pending">Pending</option>
           <option value="triaged">Triaged</option>
@@ -60,9 +52,16 @@ export default function Issues() {
           <option value="approved">Approved</option>
           <option value="acted">Acted</option>
         </select>
+        <input
+          type="text"
+          placeholder="Search issues..."
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          style={{ marginLeft: 12, flex: 1, maxWidth: 300 }}
+        />
       </div>
 
-      {loading ? (
+      {isLoading ? (
         <div className="loading">Loading issues...</div>
       ) : issues.length === 0 ? (
         <div className="empty-state">No issues found</div>

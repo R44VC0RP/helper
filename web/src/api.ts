@@ -18,9 +18,12 @@ export async function fetchHealth() {
 }
 
 // Issues
-export async function fetchIssues(status?: string) {
-  const params = status ? `?status=${status}` : '';
-  return request<{ issues: Issue[]; count: number }>(`/api/issues${params}`);
+export async function fetchIssues(status?: string, search?: string) {
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (search) params.set('search', search);
+  const qs = params.toString();
+  return request<{ issues: Issue[]; count: number }>(`/api/issues${qs ? `?${qs}` : ''}`);
 }
 
 export async function fetchIssue(number: number) {
@@ -28,9 +31,12 @@ export async function fetchIssue(number: number) {
 }
 
 // Users
-export async function fetchUsers(trustLevel?: string) {
-  const params = trustLevel ? `?trust_level=${trustLevel}` : '';
-  return request<{ users: User[]; count: number }>(`/api/users${params}`);
+export async function fetchUsers(trustLevel?: string, search?: string) {
+  const params = new URLSearchParams();
+  if (trustLevel) params.set('trust_level', trustLevel);
+  if (search) params.set('search', search);
+  const qs = params.toString();
+  return request<{ users: User[]; count: number }>(`/api/users${qs ? `?${qs}` : ''}`);
 }
 
 export async function fetchUser(login: string) {
@@ -89,6 +95,11 @@ export async function updateConfig(key: string, value: unknown) {
     method: 'PATCH',
     body: JSON.stringify({ value }),
   });
+}
+
+// Stats
+export async function fetchStats() {
+  return request<StatsResponse>('/api/stats');
 }
 
 // Types
@@ -153,6 +164,10 @@ export interface PendingAction {
   status: string;
   createdAt: string;
   actedAt: string | null;
+  issueTitle: string | null;
+  issueGithubNumber: number | null;
+  issueState: string | null;
+  triageResult: Record<string, unknown> | null;
 }
 
 export interface ConfigEntry {
@@ -160,4 +175,24 @@ export interface ConfigEntry {
   key: string;
   value: unknown;
   updatedAt: string;
+}
+
+export interface StatsResponse {
+  totals: { issues: number; users: number; pendingApprovals: number };
+  issuesByType: Record<string, number>;
+  issuesBySeverity: Record<string, number>;
+  topComponents: Array<{ component: string; count: number }>;
+  regressionCount: number;
+  avgConfidence: number;
+  usersByTrustLevel: Record<string, number>;
+  approvalRate: Record<string, number>;
+  recentIssues: Array<{
+    id: number;
+    githubNumber: number;
+    title: string;
+    triageStatus: string;
+    triageResult: Record<string, unknown> | null;
+    createdAt: string;
+  }>;
+  issuesPerDay: Array<{ date: string; count: number }>;
 }

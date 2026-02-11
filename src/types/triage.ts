@@ -1,38 +1,95 @@
-export interface TriageClassification {
-  type:
-    | "bug"
-    | "feature"
-    | "question"
-    | "config-error"
-    | "documentation"
-    | "duplicate";
-  severity: "critical" | "high" | "medium" | "low";
+export type IssueType =
+  | "bug"
+  | "feature"
+  | "question"
+  | "config-error"
+  | "documentation"
+  | "duplicate";
+
+export type Severity = "critical" | "high" | "medium" | "low";
+
+export type RecommendedAction =
+  | "confirm-bug"
+  | "needs-info"
+  | "duplicate"
+  | "answer-question"
+  | "valid-feature"
+  | "not-a-bug"
+  | "wontfix"
+  | "investigate";
+
+export interface TriageResult {
+  // Quick context — 2-3 sentences max for Ryan to get up to speed
+  tldr: string;
+
+  // Classification
+  type: IssueType;
+  severity: Severity;
+  confidence: number;
+
+  // What's going on — plain English explanation
+  explanation: string;
+
+  // Related issues found
+  related_issues: RelatedIssue[];
+
+  // Related PRs found
+  related_prs: RelatedPR[];
+
+  // Code references — specific files and line numbers involved
+  code_references: CodeReference[];
+
+  // Recommendation
+  recommended_action: RecommendedAction;
+  recommendation_reason: string;
+
+  // Draft comment ready to post on the issue (markdown)
+  draft_comment: string;
+
+  // Whether this might be caused by a recent release
+  possibly_recent_regression: boolean;
+
+  // Whether this is user-specific (their config, OS, plugin, etc.)
   is_user_specific: boolean;
+
+  // Whether this issue is primarily about UI/UX (design, layout, visual bugs, usability)
+  is_ui_ux_related: boolean;
+
+  // Component/area of the codebase affected
   component: string;
+
+  // Suggested labels for the issue
   suggested_labels: string[];
 }
 
-export interface TriageDuplicate {
-  issue_number: number;
+export interface RelatedIssue {
+  number: number;
   title: string;
-  similarity: "high" | "medium" | "low";
-  reason: string;
+  state: "open" | "closed";
+  relationship: "duplicate" | "related" | "similar";
+  note: string;
 }
 
-export interface TriageRelatedPR {
-  pr_number: number;
+export interface RelatedPR {
+  number: number;
   title: string;
+  state: "open" | "closed" | "merged";
   relevance: string;
 }
 
-export interface TriageResult {
-  classification: TriageClassification;
-  duplicates: TriageDuplicate[];
-  related_prs: TriageRelatedPR[];
-  affected_files: string[];
-  summary: string;
-  recommended_action: string;
-  confidence: number;
+export interface CodeReference {
+  file: string;
+  line?: number;
+  description: string;
+}
+
+// Legacy compat — the old shape used by some parts of the codebase
+export interface TriageClassification {
+  type: IssueType;
+  severity: Severity;
+  is_user_specific: boolean;
+  component: string;
+  suggested_labels: string[];
 }
 
 export interface UserProfile {
